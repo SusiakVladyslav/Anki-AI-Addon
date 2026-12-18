@@ -345,7 +345,7 @@ def test_fields_settings_sync_preserves_existing_and_removes_unchecked():
     fields_settings = FieldsSettings()
     fields_settings.fields_settings_changed = MagicMock()
 
-    fields_settings._field_data = {
+    fields_settings.fields_settings_dict = {
         "Front": {
                 "strip_html": True,
                 "strip_brackets": False,
@@ -367,7 +367,7 @@ def test_fields_settings_sync_preserves_existing_and_removes_unchecked():
         "Image": False
     }
 
-    fields_settings.sync_with_selected_fields(fields_status)
+    fields_settings.sync_on_field_selection_change(fields_status)
 
     expected = {
         "Front": {
@@ -390,7 +390,7 @@ def test_fields_settings_sync_preserves_existing_and_removes_unchecked():
         }
     }
 
-    assert fields_settings._field_data == expected
+    assert fields_settings.fields_settings_dict == expected
     fields_settings.fields_settings_changed.emit.assert_called_once_with(expected)
 
 
@@ -398,7 +398,7 @@ def test_load_field_settings():
     fields_settings = FieldsSettings()
     fields_settings.fields_settings_changed = MagicMock()
 
-    fields_settings._field_data = {
+    fields_settings.fields_settings_dict = {
         "Front": {
             "strip_html": True,
             "strip_brackets": False,
@@ -432,7 +432,7 @@ def test_load_field_settings():
 def test_load_field_settings_ignores_unknown_field():
     fields_settings = FieldsSettings()
     fields_settings._current_field = "Front"
-    fields_settings._field_data = {
+    fields_settings.fields_settings_dict = {
         "Front": {
             "strip_html": True,
             "strip_brackets": False,
