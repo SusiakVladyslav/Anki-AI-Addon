@@ -6,6 +6,19 @@ from typing import Final
 ADDON_PACKAGE = mw.addonManager.addon_from_module(__name__)
 CONFIG = mw.addonManager.getConfig(ADDON_PACKAGE)
 
+DEFAULT_PROFILE_SETTINGS = {
+    "selected_card_type": None,
+    "selected_fields": [],
+    "selected_fields_settings": {},
+    "selected_model": None,
+    "generate_as_new_cards": False,
+    "deck_for_generated_cards": None,
+    "add_tag_to_generated_cards": False,
+    "ai_decides_card_count": False,
+    "tag_name_for_generated_cards": None,
+    "prompt_text": None
+  }
+
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(CURRENT_DIR)
 

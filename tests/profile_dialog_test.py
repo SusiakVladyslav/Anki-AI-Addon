@@ -52,6 +52,7 @@ def dialog_logic_deps():
     with (
         patch.object(profile_configuration, "PromptTextEditLayout"),
         patch.object(profile_configuration, "ProfileCreationSettings"),
+        patch.object(profile_configuration, "config_utils") as mock_config_utils,
         patch.object(profile_configuration, "gui_utils") as mock_gui_utils,
         patch.object(profile_configuration, "notifications") as mock_notifications,
         patch.object(profile_configuration.ProfileConfigurationDialog, "_collect_profile_settings") as mock_collect,
@@ -61,6 +62,7 @@ def dialog_logic_deps():
         yield {
             "collect": mock_collect,
             "load": mock_load,
+            "config_utils": mock_config_utils,
             "gui_utils": mock_gui_utils,
             "notifications": mock_notifications,
         }
@@ -155,7 +157,7 @@ def test_insert_profile_settings_empty_name_shows_warning(dialog_logic_deps):
     dialog_logic_deps["notifications"].profile_name_cant_be_empty_warning.assert_called_once_with(
         parent=dialog.parent
     )
-    dialog_logic_deps["gui_utils"].insert_profile_settings_in_config.assert_not_called()
+    dialog_logic_deps["config_utils"].insert_profile_settings_in_config.assert_not_called()
 
 
 def test_insert_profile_settings_name_too_long_shows_warning(dialog_logic_deps):
@@ -167,7 +169,7 @@ def test_insert_profile_settings_name_too_long_shows_warning(dialog_logic_deps):
     dialog_logic_deps["notifications"].profile_name_is_too_long_warning.assert_called_once_with(
         SAMPLE_PROFILE_NAME, parent=dialog.parent
     )
-    dialog_logic_deps["gui_utils"].insert_profile_settings_in_config.assert_not_called()
+    dialog_logic_deps["config_utils"].insert_profile_settings_in_config.assert_not_called()
 
 
 def test_insert_profile_settings_no_fields_selected_shows_warning(dialog_logic_deps):
@@ -180,19 +182,19 @@ def test_insert_profile_settings_no_fields_selected_shows_warning(dialog_logic_d
     dialog._insert_profile_settings()
 
     dialog_logic_deps["notifications"].no_fields_were_selected.assert_called_once_with(parent=dialog.parent)
-    dialog_logic_deps["gui_utils"].insert_profile_settings_in_config.assert_not_called()
+    dialog_logic_deps["config_utils"].insert_profile_settings_in_config.assert_not_called()
 
 
 @pytest.mark.parametrize("insert_succeeded", [True, False])
 def test_insert_profile_settings_save_flow(dialog_logic_deps, insert_succeeded):
     dialog_logic_deps["gui_utils"].profile_name_is_too_long.return_value = False
-    dialog_logic_deps["gui_utils"].insert_profile_settings_in_config.return_value = insert_succeeded
+    dialog_logic_deps["config_utils"].insert_profile_settings_in_config.return_value = insert_succeeded
     dialog = ProfileConfigurationDialog(mode=DialogMode.Create())
 
     with patch.object(dialog, "accept") as mock_accept:
         dialog._insert_profile_settings()
 
-        dialog_logic_deps["gui_utils"].insert_profile_settings_in_config.assert_called_once_with(SAMPLE_PROFILE)
+        dialog_logic_deps["config_utils"].insert_profile_settings_in_config.assert_called_once_with(SAMPLE_PROFILE)
         if insert_succeeded:
             mock_accept.assert_called_once()
             dialog_logic_deps["notifications"].profile_was_successfully_created.assert_called_once_with(
@@ -215,7 +217,7 @@ def test_update_profile_settings_empty_name_shows_warning(dialog_logic_deps):
     dialog_logic_deps["notifications"].profile_name_cant_be_empty_warning.assert_called_once_with(
         parent=dialog.parent
     )
-    dialog_logic_deps["gui_utils"].update_profile_settings_name.assert_not_called()
+    dialog_logic_deps["config_utils"].update_profile_settings_name.assert_not_called()
 
 
 def test_update_profile_settings_name_too_long_shows_warning(dialog_logic_deps):
@@ -229,7 +231,7 @@ def test_update_profile_settings_name_too_long_shows_warning(dialog_logic_deps):
     dialog_logic_deps["notifications"].profile_name_is_too_long_warning.assert_called_once_with(
         SAMPLE_PROFILE_NAME, parent=dialog.parent
     )
-    dialog_logic_deps["gui_utils"].update_profile_settings_name.assert_not_called()
+    dialog_logic_deps["config_utils"].update_profile_settings_name.assert_not_called()
 
 
 def test_update_profile_settings_no_fields_selected_shows_warning(dialog_logic_deps):
@@ -244,7 +246,7 @@ def test_update_profile_settings_no_fields_selected_shows_warning(dialog_logic_d
     dialog._update_profile_settings()
 
     dialog_logic_deps["notifications"].no_fields_were_selected.assert_called_once_with(parent=dialog.parent)
-    dialog_logic_deps["gui_utils"].update_profile_settings_name.assert_not_called()
+    dialog_logic_deps["config_utils"].update_profile_settings_name.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -256,7 +258,7 @@ def test_update_profile_settings_no_fields_selected_shows_warning(dialog_logic_d
 )
 def test_update_profile_settings_success(dialog_logic_deps, edited_name, name_was_edited):
     dialog_logic_deps["gui_utils"].profile_name_is_too_long.return_value = False
-    dialog_logic_deps["gui_utils"].update_profile_settings_name.return_value = True
+    dialog_logic_deps["config_utils"].update_profile_settings_name.return_value = True
 
     dialog = ProfileConfigurationDialog(
         mode=DialogMode.Edit(profile_name=SAMPLE_PROFILE_NAME, profile_settings=copy.deepcopy(SAMPLE_SETTINGS))
@@ -272,13 +274,13 @@ def test_update_profile_settings_success(dialog_logic_deps, edited_name, name_wa
         dialog._update_profile_settings()
 
         if name_was_edited:
-            dialog_logic_deps["gui_utils"].update_profile_settings_name.assert_called_once_with(
+            dialog_logic_deps["config_utils"].update_profile_settings_name.assert_called_once_with(
                 updated_profile,
                 profile_name_was_edited=True,
                 original_profile_name=SAMPLE_PROFILE_NAME,
             )
         else:
-            dialog_logic_deps["gui_utils"].update_profile_settings_name.assert_called_once_with(
+            dialog_logic_deps["config_utils"].update_profile_settings_name.assert_called_once_with(
                 updated_profile,
                 profile_name_was_edited=False,
                 original_profile_name=None
@@ -292,8 +294,8 @@ def test_update_profile_settings_success(dialog_logic_deps, edited_name, name_wa
 
 
 def test_update_profile_settings_aborts_if_config_write_fails(dialog_logic_deps):
-    dialog_logic_deps["gui_utils"].profile_name_is_too_long.return_value = False
-    dialog_logic_deps["gui_utils"].update_profile_settings_name.return_value = False
+    dialog_logic_deps["config_utils"].profile_name_is_too_long.return_value = False
+    dialog_logic_deps["config_utils"].update_profile_settings_name.return_value = False
 
     dialog = ProfileConfigurationDialog(
         mode=DialogMode.Edit(profile_name=SAMPLE_PROFILE_NAME, profile_settings=copy.deepcopy(SAMPLE_SETTINGS))

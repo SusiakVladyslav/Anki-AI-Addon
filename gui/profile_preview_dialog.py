@@ -6,6 +6,7 @@ from anki.notes import Note
 
 from typing import Any
 
+from ..utils import config_utils
 from ..utils import gui_utils
 from .profile_configuration import ProfileConfigurationDialog, DialogMode
 from ..services.profile_service import ProfileService
@@ -25,7 +26,7 @@ class ApplyProfileDialog(aqt.qt.QDialog):
 
         self.profile_name = profile_name
         self.selected_notes = selected_notes
-        self.profile_settings: dict[str, Any] = gui_utils.get_profile_settings_from_config(self.profile_name)
+        self.profile_settings: dict[str, Any] = config_utils.get_profile_settings_from_config(self.profile_name)
 
         self.profile_edit_buttons = ProfileEditButtons(self.profile_name)
         self.notes_data_table = NotesDataTable(self, self.selected_notes, self.profile_settings)
@@ -68,7 +69,7 @@ class ApplyProfileDialog(aqt.qt.QDialog):
         deletion_confirmed: bool = notifications.confirm_profile_deletion(profile_name=self.profile_name, parent=self.parent)
 
         if deletion_confirmed:
-            gui_utils.delete_profile_from_config(self.profile_name)
+            config_utils.delete_profile_from_config(self.profile_name)
             notifications.profile_was_successfully_deleted(self.profile_name, parent=self.parent)
             self.accept()
 
@@ -138,10 +139,10 @@ class DuplicateProfileDialog(aqt.qt.QDialog):
             notifications.profile_name_is_too_long_warning(duplicate_profile_name, parent=self)
             return
 
-        original_profile_settings = gui_utils.get_profile_settings_from_config(self.original_profile_name)
+        original_profile_settings = config_utils.get_profile_settings_from_config(self.original_profile_name)
         duplicate_settings = {duplicate_profile_name: original_profile_settings}
 
-        if gui_utils.insert_profile_settings_in_config(duplicate_settings):
+        if config_utils.insert_profile_settings_in_config(duplicate_settings):
             super().accept()
             notifications.profile_was_successfully_created(duplicate_profile_name, parent=self)
 
