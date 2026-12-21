@@ -129,7 +129,7 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
             {
                 "selected_card_type": self.profile_creation_settings.card_types_combo_box.currentText(),
                 "selected_fields": selected_fields,
-                "selected_fields_settings": copy.deepcopy(fields_tab.fields_settings._field_data),
+                "selected_fields_settings": copy.deepcopy(fields_tab.fields_settings.fields_settings_dict),
                 "selected_model": self.profile_creation_settings.ai_models_combo_box.currentText(),
                 "generate_as_new_cards": generate_as_new_cards,
                 "deck_for_generated_cards": general_tab.choose_deck_combo_box.currentText() if generate_as_new_cards else None,
@@ -152,9 +152,9 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
         for check_box in self.profile_creation_settings.fields_selection_check_boxes.check_boxes_list:
             check_box.setChecked(check_box.text() in profile_settings["selected_fields"])
 
-        fields_tab.fields_settings._field_data = copy.deepcopy(profile_settings["selected_fields_settings"])
+        fields_tab.fields_settings.fields_settings_dict = copy.deepcopy(profile_settings["selected_fields_settings"])
         fields_tab.fields_settings.fields_settings_changed.emit(profile_settings["selected_fields_settings"])
-        fields_tab.fields_settings.load_field_settings(fields_tab.fields_setting_combo_box.currentText())
+        fields_tab.fields_settings.load_settings_for_field(fields_tab.fields_setting_combo_box.currentText())
 
         self.profile_creation_settings.ai_models_combo_box.setCurrentText(profile_settings["selected_model"])
         general_tab.generate_as_new_cards_checkbox.setChecked(profile_settings["generate_as_new_cards"])
@@ -162,8 +162,6 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
         general_tab.add_tag_to_generated_cards_checkbox.setChecked(profile_settings["add_tag_to_generated_cards"])
         general_tab.tag_name_line_edit.setText(profile_settings["tag_name_for_generated_cards"])
         self.prompt_text_edit.prompt_text_edit.setPlainText(profile_settings["prompt_text"])
-
-        # self.profile_creation_settings.ai_models_combo_box.setCurrentText(profile_settings["Not existing value in settings"])
 
     def _insert_profile_settings(self) -> None:
         profile: dict[str, dict[str, Any]] = self._collect_profile_settings()
@@ -201,20 +199,19 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
             notifications.no_fields_were_selected(parent=self.parent)
             return
 
-        if self.original_profile_name == edited_profile_name:
-            if gui_utils.update_profile_settings_name(edited_profile, profile_name_was_edited=False):
-                self.profile_settings_changed.emit(edited_profile)
-                self.accept()  # TODO Do I need still this accept function here?
-                notifications.profile_was_successfully_edited(edited_profile_name, parent=self.parent)
-        else:
-            if gui_utils.update_profile_settings_name(
-                edited_profile,
-                profile_name_was_edited=True,
-                original_profile_name=self.original_profile_name
-            ):
-                self.profile_settings_changed.emit(edited_profile)
-                self.accept()  # TODO Do I need still this accept function here?
-                notifications.profile_was_successfully_edited(edited_profile_name, parent=self.parent)
+        profile_name_was_edited = self.original_profile_name != edited_profile_name
+        profile_updated = gui_utils.update_profile_settings_name(
+            edited_profile,
+            profile_name_was_edited=profile_name_was_edited,
+            original_profile_name=self.original_profile_name if profile_name_was_edited else None,
+        )
+
+        if not profile_updated:
+            return
+
+        self.profile_settings_changed.emit(edited_profile)
+        self.accept()
+        notifications.profile_was_successfully_edited(edited_profile_name, parent=self.parent)
 
 
 class PromptTextEditLayout(aqt.qt.QWidget):
@@ -251,11 +248,9 @@ class ProfileCreationSettings(aqt.qt.QWidget):
         self.ai_model_prices = AiModelPrices()
 
         self.settings_tabs = SettingTabs()
-        # self.settings_tabs.setStyleSheet("margin-bottom: 9px")
-        # self.create_profile_button = aqt.qt.QPushButton("Create Profile")
-        # self.create_profile_button.setStyleSheet("margin-bottom: 9px") # ALign the create_profile_button with prompt text edit
 
-        self._reset_fields_settings_on_card_type_switch() # Reset needs to be before card type fields selection update, so the data is being cleared, and then we receive the seleceted fields data
+        # Reset needs to be before card type fields selection update, so the data is being cleared, and then we receive the selected fields data
+        self._reset_fields_settings_on_card_type_switch()
         self._update_fields_selection_check_boxes_on_card_type_switch()
         self._update_ai_model_prices_on_ai_model_switch()
 
@@ -286,7 +281,7 @@ class ProfileCreationSettings(aqt.qt.QWidget):
 
     def _reset_fields_settings_on_card_type_switch(self) -> None:
         self.card_types_combo_box.card_type_switch_signal.connect(
-            self.settings_tabs.fields_setting_tab.fields_settings.clear_field_data
+            self.settings_tabs.fields_setting_tab.fields_settings.clear_fields_settings_dict
         )
 
     def _update_ai_model_prices_on_ai_model_switch(self) -> None:
@@ -305,7 +300,7 @@ class ProfileCreationSettings(aqt.qt.QWidget):
 
     def _update_fields_settings_on_selected_fields_toggle(self) -> None:
         self.fields_selection_check_boxes.selected_fields_toggle_signal.connect(
-            self.settings_tabs.fields_setting_tab.fields_settings.sync_with_selected_fields
+            self.settings_tabs.fields_setting_tab.fields_settings.sync_on_field_selection_change
         )
 
 
@@ -349,7 +344,7 @@ class FieldsSelectionCheckBoxes(aqt.qt.QWidget):
 
         grid.addWidget(self.scroll_area, 0, 0)
 
-    def create_field_check_boxes(self, fields_list) -> None: # TODO ADD type hint
+    def create_field_check_boxes(self, fields_list) -> None:
         self.clear_field_check_boxes()
 
         for field in fields_list:
@@ -467,11 +462,11 @@ class FieldsSettingsTab(aqt.qt.QWidget):
         self.fields_settings_table = FieldsSettingsTable()
 
         self.fields_setting_combo_box.currentTextChanged.connect(
-            self._load_setting_for_selected_field_in_combo_box
+            self.load_setting_for_selected_field_in_combo_box
         )
 
         self.fields_settings.fields_settings_changed.connect(
-            self.fields_settings_table.load_fields_setting_data
+            self.fields_settings_table.load_fields_settings
         )
 
         self.fields_setting_combo_box.setStyleSheet("margin: 15px;")
@@ -482,9 +477,9 @@ class FieldsSettingsTab(aqt.qt.QWidget):
 
         self.fields_setting_combo_box.setFixedWidth(200)
 
-    def _load_setting_for_selected_field_in_combo_box(self, new_selected_field: str):
+    def load_setting_for_selected_field_in_combo_box(self, new_selected_field: str):
         if new_selected_field:
-            self.fields_settings.load_field_settings(new_selected_field)
+            self.fields_settings.load_settings_for_field(new_selected_field)
 
 
 class FieldsSettingsComboBox(aqt.qt.QComboBox):
@@ -511,15 +506,28 @@ class FieldsSettings(aqt.qt.QWidget):
 
         v_layout = aqt.qt.QVBoxLayout(self)
 
-        self._field_data: dict[str, dict[str, bool]] = {}
-        self._current_field = ""
+        self.fields_settings_dict: dict[str, dict[str, bool]] = {}
+        self._combo_box_current_field = ""
 
         self.fields_setting_label = aqt.qt.QLabel("All Fields Settings:")
         self.strip_html_check_box = aqt.qt.QCheckBox("Strip HTML tags in fields")
         self.strip_brackets_check_box = aqt.qt.QCheckBox("Strip square brackets in fields")
         self.convert_cloze_check_box = aqt.qt.QCheckBox("Convert cloze to plain text")
         self.strip_non_ascii_check_box = aqt.qt.QCheckBox("Strip Non-ASCII characters in fields")
+        self.check_boxes_list = [self.strip_html_check_box, self.strip_brackets_check_box, self.convert_cloze_check_box, self.strip_non_ascii_check_box]
 
+        self.set_tooltips_for_combo_boxes()
+
+        for check_box in self.check_boxes_list:
+            check_box.toggled.connect(self._update_fields_data)
+
+        v_layout.addWidget(self.fields_setting_label)
+        for check_box in self.check_boxes_list:
+            v_layout.addWidget(check_box)
+
+        v_layout.setSpacing(12)
+
+    def set_tooltips_for_combo_boxes(self):
         self.strip_html_check_box.setToolTip(
             "Remove HTML formatting tags (such as &lt;b&gt;, &lt;i&gt;, &lt;br&gt;, or &lt;font&gt;) to send clean plain text to the AI and save tokens."
         )
@@ -534,85 +542,81 @@ class FieldsSettings(aqt.qt.QWidget):
             "Remove non-standard characters, emojis, and special symbols, keeping only basic Latin letters, numbers, and punctuation."
         )
 
-        self.strip_html_check_box.toggled.connect(self._update_fields_data)
-        self.strip_brackets_check_box.toggled.connect(self._update_fields_data)
-        self.convert_cloze_check_box.toggled.connect(self._update_fields_data)
-        self.strip_non_ascii_check_box.toggled.connect(self._update_fields_data)
-
-        v_layout.addWidget(self.fields_setting_label)
-        v_layout.addWidget(self.strip_html_check_box)
-        v_layout.addWidget(self.strip_brackets_check_box)
-        v_layout.addWidget(self.convert_cloze_check_box)
-        v_layout.addWidget(self.strip_non_ascii_check_box)
-
-        v_layout.setSpacing(12)
-
     def _update_fields_data(self) -> None:
-        if not self._current_field:
+        if not self._combo_box_current_field:
             return
 
-        self._field_data[self._current_field] = {
+        self.fields_settings_dict[self._combo_box_current_field] = {
             "strip_html" : self.strip_html_check_box.isChecked(),
             "strip_brackets" : self.strip_brackets_check_box.isChecked(),
             "convert_cloze" : self.convert_cloze_check_box.isChecked(),
             "strip_non_ascii" : self.strip_non_ascii_check_box.isChecked()
         }
 
-        self.fields_settings_changed.emit(self._field_data)
+        self.fields_settings_changed.emit(self.fields_settings_dict)
 
-    def sync_with_selected_fields(self, fields_status: dict[str, bool]) -> None:
-        new_fields_data = {}  # New dict is created, so items are sorted in the same way as in fields_status
+    def sync_on_field_selection_change(self, fields_status: dict[str, bool]) -> None:
+        """Rebuild the field settings dict to match the currently selected fields.
 
-        for field, checked in fields_status.items():
-            if not checked:
+        Args:
+            fields_status Mapping of field name to whether the field is enabled
+
+        Emits:
+            fields_settings_changed: Emitted with the newly built field_settings_dict
+        """
+        synced_fields_settings = {}  # New dict is created, so items are sorted in the same way as in fields_status
+
+        for field, enabled in fields_status.items():
+            if not enabled:
                 continue
 
-            if field in self._field_data:
-                new_fields_data[field] = self._field_data[field]
+            if field in self.fields_settings_dict:
+                synced_fields_settings[field] = self.fields_settings_dict[field]
             else:
-                new_fields_data[field] = {
+                synced_fields_settings[field] = {
                     "strip_html": False,
                     "strip_brackets": False,
                     "convert_cloze": False,
                     "strip_non_ascii": False
                 }
 
-        self._field_data = new_fields_data
-        self.fields_settings_changed.emit(self._field_data)
+        self.fields_settings_dict = synced_fields_settings
+        self.fields_settings_changed.emit(self.fields_settings_dict)
 
-    def clear_field_data(self) -> None:
-        self._field_data.clear()
+    def clear_fields_settings_dict(self) -> None:
+        self.fields_settings_dict.clear()
 
         self._block_signals_to_check_boxes(True)
 
-        self.strip_html_check_box.setChecked(False)
-        self.strip_brackets_check_box.setChecked(False)
-        self.convert_cloze_check_box.setChecked(False)
-        self.strip_non_ascii_check_box.setChecked(False)
+        for check_box in self.check_boxes_list:
+            check_box.setChecked(False)
 
         self._block_signals_to_check_boxes(False)
 
-        self.fields_settings_changed.emit(self._field_data)
+        self.fields_settings_changed.emit(self.fields_settings_dict)
 
     def _block_signals_to_check_boxes(self, state: bool) -> None:
-        self.strip_html_check_box.blockSignals(state)
-        self.strip_brackets_check_box.blockSignals(state)
-        self.convert_cloze_check_box.blockSignals(state)
-        self.strip_non_ascii_check_box.blockSignals(state)
+        for check_box in self.check_boxes_list:
+            check_box.blockSignals(state)
 
-    def load_field_settings(self, new_selected_field: str) -> None:
-        if new_selected_field in self._field_data.keys():
-            self._current_field = new_selected_field
-            self.fields_setting_label.setText(f"{self._current_field} Field Settings:")
+    def load_settings_for_field(self, field: str) -> None:
+        """Set checkboxes to display the saved settings for the given field.
 
-            settings = self._field_data[self._current_field]
+        Updates the label and checkboxes to match the stored settings. Does nothing
+        if `field` is not present in `fields_settings_dict`.
+        """
+        if field in self.fields_settings_dict.keys():
+            self._combo_box_current_field = field
+            self.fields_setting_label.setText(f"{self._combo_box_current_field} Field Settings:")
+
+            field_settings = self.fields_settings_dict[self._combo_box_current_field]
 
             self._block_signals_to_check_boxes(True)
 
-            self.strip_html_check_box.setChecked(settings.get("strip_html", False))
-            self.strip_brackets_check_box.setChecked(settings.get("strip_brackets", False))
-            self.convert_cloze_check_box.setChecked(settings.get("convert_cloze", False))
-            self.strip_non_ascii_check_box.setChecked(settings.get("strip_non_ascii", False))
+            self.strip_html_check_box.setChecked(field_settings.get("strip_html", False))
+            self.strip_brackets_check_box.setChecked(field_settings.get("strip_brackets", False))
+            self.convert_cloze_check_box.setChecked(field_settings.get("convert_cloze", False))
+            self.strip_non_ascii_check_box.setChecked(field_settings.get("strip_non_ascii", False))
 
             self._block_signals_to_check_boxes(False)
 
@@ -623,7 +627,7 @@ class FieldsSettingsTable(aqt.qt.QTableWidget):
 
         self.setEditTriggers(aqt.qt.QAbstractItemView.EditTrigger.NoEditTriggers)
 
-        self.setColumnCount(5)
+        self.setColumnCount(ui_constants.TABLE_COLUMNS)
         self.setHorizontalHeaderLabels(['Field Name', 'Strip HTML', 'Strip Brackets', 'Convert Cloze', 'Strip Non-ASCII'])
 
         self.horizontalHeader().setSectionResizeMode(
@@ -632,16 +636,16 @@ class FieldsSettingsTable(aqt.qt.QTableWidget):
 
         self.verticalHeader().hide()
 
-    def load_fields_setting_data(self, fields_setting_data: dict[str, dict[str, bool]]) -> None:
-        selected_fields = [field for field in fields_setting_data.keys()]
-        selected_fields_length = len(selected_fields)
-        self.setRowCount(selected_fields_length)
+    def load_fields_settings(self, fields_settings_dict: dict[str, dict[str, bool]]) -> None:
+        selected_fields = [field for field in fields_settings_dict.keys()]
+        amount_of_selected_fields = len(selected_fields)
+        self.setRowCount(amount_of_selected_fields)
 
-        for row_index in range(selected_fields_length):
+        for row_index in range(amount_of_selected_fields):
             field_name = selected_fields[row_index]
             self.setItem(row_index, 0, aqt.qt.QTableWidgetItem(field_name))
 
-            field_settings = fields_setting_data[field_name]
+            field_settings = fields_settings_dict[field_name]
 
             for col_index, strip_setting in enumerate(("strip_html", "strip_brackets", "convert_cloze", "strip_non_ascii"), start=1):
                 self.setItem(
