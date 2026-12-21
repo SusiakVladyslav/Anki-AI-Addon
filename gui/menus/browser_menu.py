@@ -116,7 +116,7 @@ def open_apply_profile_dialog(browser: Browser, profile_name: str, generation_pr
         notifications.too_many_notes_were_selected_warning(parent=browser)
 
 def open_configuration_dialog(browser: Browser, generation_profiles_menu: QMenu) -> None:
-    configuration_dialog = ProfileConfigurationDialog(mode=DialogMode.Create, parent=browser)
+    configuration_dialog = ProfileConfigurationDialog(mode=DialogMode.Create(), parent=browser)
     configuration_dialog.accepted.connect(lambda: populate_ai_generation_profiles_menu(generation_profiles_menu, browser))
     configuration_dialog.open()
 
