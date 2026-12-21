@@ -281,6 +281,7 @@ def test_update_profile_settings_success(dialog_logic_deps, edited_name, name_wa
             dialog_logic_deps["gui_utils"].update_profile_settings_name.assert_called_once_with(
                 updated_profile,
                 profile_name_was_edited=False,
+                original_profile_name=None
             )
 
         dialog.profile_settings_changed.emit.assert_called_once_with(updated_profile)
@@ -394,7 +395,7 @@ def test_fields_settings_sync_preserves_existing_and_removes_unchecked():
     fields_settings.fields_settings_changed.emit.assert_called_once_with(expected)
 
 
-def test_load_field_settings():
+def test_load_settings_for_field():
     fields_settings = FieldsSettings()
     fields_settings.fields_settings_changed = MagicMock()
 
@@ -413,11 +414,11 @@ def test_load_field_settings():
         }
     }
 
-    fields_settings.load_field_settings("Back")
+    fields_settings.load_settings_for_field("Back")
 
-    assert fields_settings._current_field == "Back"
+    assert fields_settings._combo_box_current_field == "Back"
     fields_settings.fields_setting_label.setText.assert_called_once_with(
-        f"{fields_settings._current_field} Field Settings:"
+        f"{fields_settings._combo_box_current_field} Field Settings:"
     )
 
     fields_settings.strip_html_check_box.setChecked.assert_called_once_with(False)
@@ -429,9 +430,9 @@ def test_load_field_settings():
     fields_settings.fields_settings_changed.emit.assert_not_called()
 
 
-def test_load_field_settings_ignores_unknown_field():
+def test_load_settings_for_field_ignores_unknown_field():
     fields_settings = FieldsSettings()
-    fields_settings._current_field = "Front"
+    fields_settings._combo_box_current_field = "Front"
     fields_settings.fields_settings_dict = {
         "Front": {
             "strip_html": True,
@@ -447,9 +448,9 @@ def test_load_field_settings_ignores_unknown_field():
         }
     }
 
-    fields_settings.load_field_settings("NonExistentField")
+    fields_settings.load_settings_for_field("NonExistentField")
 
-    assert fields_settings._current_field == "Front"
+    assert fields_settings._combo_box_current_field == "Front"
     fields_settings.fields_setting_label.setText.assert_not_called()
     fields_settings.strip_html_check_box.setChecked.assert_not_called()
     fields_settings.strip_brackets_check_box.setChecked.assert_not_called()
@@ -458,7 +459,7 @@ def test_load_field_settings_ignores_unknown_field():
     fields_settings.fields_settings_changed.emit.assert_not_called()
 
 
-def test_load_fields_setting_data_populates_rows_and_cells():
+def test_load_fields_settings_populates_rows_and_cells():
     table = FieldsSettingsTable()
     table.setRowCount = MagicMock()
     table.setItem = MagicMock()
@@ -483,7 +484,7 @@ def test_load_fields_setting_data_populates_rows_and_cells():
         mock_text_item.side_effect = lambda text: f"TextItem({text})"
         mock_check_item.side_effect = lambda checked: f"CheckItem({checked})"
 
-        table.load_fields_setting_data(fields_data)
+        table.load_fields_settings(fields_data)
 
     table.setRowCount.assert_called_once_with(2)
     assert table.setItem.call_args_list == [
@@ -501,12 +502,12 @@ def test_load_fields_setting_data_populates_rows_and_cells():
     ]
 
 
-def test_load_fields_setting_data_clears_table_when_empty():
+def test_load_fields_settings_clears_table_when_empty():
     table = FieldsSettingsTable()
     table.setRowCount = MagicMock()
     table.setItem = MagicMock()
 
-    table.load_fields_setting_data({})
+    table.load_fields_settings({})
 
     table.setRowCount.assert_called_once_with(0)
     table.setItem.assert_not_called()
