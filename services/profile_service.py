@@ -26,6 +26,9 @@ class ProfileService:
         self.selected_card_type = self.profile_settings["selected_card_type"]
         self.generate_as_new_cards: bool = self.profile_settings["generate_as_new_cards"]
         self.deck_for_generated_cards: str | None = self.profile_settings["deck_for_generated_cards"]
+
+        self.ai_decides_card_count = self.profile_settings["ai_decides_card_count"]
+
         self.add_tag_to_generated_cards: bool = self.profile_settings["add_tag_to_generated_cards"]
         self.tag_name_for_generated_cards: str | None = self.profile_settings["tag_name_for_generated_cards"]
 
@@ -34,8 +37,19 @@ class ProfileService:
 
         op = QueryOp(
             parent=parent,
-            op = lambda _: send_open_ai_request(input_data=input_data_json, prompt=self.prompt, model=self.ai_model, selected_fields=self.selected_fields),
-            success=lambda ai_output: self.show_preview_table(ai_output=ai_output, selected_notes=selected_notes, selected_fields=self.selected_fields)
+            op = lambda _: send_open_ai_request(
+                model=self.ai_model,
+                prompt=self.prompt,
+                input_data=input_data_json,
+                selected_fields=self.selected_fields,
+                ai_decides_card_count=self.ai_decides_card_count
+            ),
+
+            success=lambda ai_output: self.show_preview_table(
+                ai_output=ai_output,
+                selected_notes=selected_notes,
+                selected_fields=self.selected_fields
+            )
         )
 
         op.with_progress("AI is generating data for enhancement...").run_in_background()
