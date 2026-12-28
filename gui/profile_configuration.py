@@ -5,6 +5,7 @@ from typing import Any
 import copy
 from dataclasses import dataclass
 
+from ..utils import config_utils
 from ..utils import gui_utils
 from ..utils.constants import AVAILABLE_MODELS, MODELS_INPUT_PRICES, MODELS_OUTPUT_PRICES
 from . import ui_constants
@@ -133,6 +134,7 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
                 "selected_model": self.profile_creation_settings.ai_models_combo_box.currentText(),
                 "generate_as_new_cards": generate_as_new_cards,
                 "deck_for_generated_cards": general_tab.choose_deck_combo_box.currentText() if generate_as_new_cards else None,
+                "ai_decides_card_count": generate_as_new_cards and general_tab.ai_decides_card_count_checkbox.isChecked(),
                 "add_tag_to_generated_cards": add_tag,
                 "tag_name_for_generated_cards": general_tab.tag_name_line_edit.text().strip() if add_tag else None,
                 "prompt_text": self.prompt_text_edit.prompt_text_edit.toPlainText().strip()
@@ -157,8 +159,12 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
         fields_tab.fields_settings.load_settings_for_field(fields_tab.fields_setting_combo_box.currentText())
 
         self.profile_creation_settings.ai_models_combo_box.setCurrentText(profile_settings["selected_model"])
+
         general_tab.generate_as_new_cards_checkbox.setChecked(profile_settings["generate_as_new_cards"])
         general_tab.choose_deck_combo_box.setCurrentText(profile_settings["deck_for_generated_cards"])
+
+        general_tab.ai_decides_card_count_checkbox.setChecked(profile_settings["ai_decides_card_count"])
+
         general_tab.add_tag_to_generated_cards_checkbox.setChecked(profile_settings["add_tag_to_generated_cards"])
         general_tab.tag_name_line_edit.setText(profile_settings["tag_name_for_generated_cards"])
         self.prompt_text_edit.prompt_text_edit.setPlainText(profile_settings["prompt_text"])
@@ -179,7 +185,7 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
             notifications.no_fields_were_selected(parent=self.parent)
             return
 
-        if gui_utils.insert_profile_settings_in_config(profile):
+        if config_utils.insert_profile_settings_in_config(profile):
             self.accept()
             notifications.profile_was_successfully_created(profile_name=profile_name, parent=self.parent)
 
@@ -200,7 +206,7 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
             return
 
         profile_name_was_edited = self.original_profile_name != edited_profile_name
-        profile_updated = gui_utils.update_profile_settings_name(
+        profile_updated = config_utils.update_profile_settings_name(
             edited_profile,
             profile_name_was_edited=profile_name_was_edited,
             original_profile_name=self.original_profile_name if profile_name_was_edited else None,
@@ -663,8 +669,8 @@ class GeneralSettingsTab(aqt.qt.QWidget):
         main_layout.setContentsMargins(20, 20, 20, 20)
         main_layout.setSpacing(50)
 
-        left_layout = aqt.qt.QVBoxLayout()
-        left_layout.setSpacing(0)
+        self.left_layout = aqt.qt.QVBoxLayout()
+        self.left_layout.setSpacing(0)
 
         self.generate_as_new_cards_checkbox = aqt.qt.QCheckBox("Create new notes from generated data")
 
@@ -672,37 +678,26 @@ class GeneralSettingsTab(aqt.qt.QWidget):
         self.choose_deck_combo_box = aqt.qt.QComboBox()
         self.choose_deck_combo_box.setFixedWidth(235)
 
+        self.ai_decides_card_count_checkbox = aqt.qt.QCheckBox("Let AI decide the amount of generated cards")
+
         self.add_tag_to_generated_cards_checkbox = aqt.qt.QCheckBox("Add tag to generated notes")
         self.enter_tag_name_label = aqt.qt.QLabel("Enter tag name:")
         self.tag_name_line_edit = aqt.qt.QLineEdit()
         self.tag_name_line_edit.setFixedWidth(235)
 
-        left_layout.addWidget(self.generate_as_new_cards_checkbox)
-        left_layout.addSpacing(15)
-        left_layout.addWidget(self.choose_deck_label)
-        left_layout.addSpacing(6)
-        left_layout.addWidget(self.choose_deck_combo_box)
-        left_layout.addSpacing(18)
-        left_layout.addWidget(self.add_tag_to_generated_cards_checkbox)
-        left_layout.addSpacing(15)
-        left_layout.addWidget(self.enter_tag_name_label)
-        left_layout.addSpacing(6)
-        left_layout.addWidget(self.tag_name_line_edit)
-        left_layout.addStretch(1)
+        self._add_left_side_widgets()
 
-        right_layout = aqt.qt.QVBoxLayout()
-        right_layout.setSpacing(8)
+        self.right_layout = aqt.qt.QVBoxLayout()
+        self.right_layout.setSpacing(8)
 
         self.enter_profile_name_label = aqt.qt.QLabel("Profile name:")
         self.enter_profile_name_line_edit = aqt.qt.QLineEdit()
         self.enter_profile_name_line_edit.setFixedWidth(220)
 
-        right_layout.addWidget(self.enter_profile_name_label)
-        right_layout.addWidget(self.enter_profile_name_line_edit)
-        right_layout.addStretch(1)
+        self._add_right_side_widgets()
 
-        main_layout.addLayout(left_layout)
-        main_layout.addLayout(right_layout)
+        main_layout.addLayout(self.left_layout)
+        main_layout.addLayout(self.right_layout)
         main_layout.addStretch(1)
 
         self._add_deck_names_to_the_combo_box()
@@ -714,10 +709,34 @@ class GeneralSettingsTab(aqt.qt.QWidget):
         self._switch_other_widgets_opacity(self.generate_as_new_cards_checkbox.isChecked())
         self._switch_add_tag_widget_opacity(self.add_tag_to_generated_cards_checkbox.isChecked())
 
+    def _add_left_side_widgets(self):
+        self.left_layout.addWidget(self.generate_as_new_cards_checkbox)
+        self.left_layout.addSpacing(15)
+        self.left_layout.addWidget(self.choose_deck_label)
+        self.left_layout.addSpacing(6)
+        self.left_layout.addWidget(self.choose_deck_combo_box)
+        self.left_layout.addSpacing(18)
+
+        self.left_layout.addWidget(self.ai_decides_card_count_checkbox)
+        self.left_layout.addSpacing(18)
+
+        self.left_layout.addWidget(self.add_tag_to_generated_cards_checkbox)
+        self.left_layout.addSpacing(15)
+        self.left_layout.addWidget(self.enter_tag_name_label)
+        self.left_layout.addSpacing(6)
+        self.left_layout.addWidget(self.tag_name_line_edit)
+        self.left_layout.addStretch(1)
+
+    def _add_right_side_widgets(self):
+        self.right_layout.addWidget(self.enter_profile_name_label)
+        self.right_layout.addWidget(self.enter_profile_name_line_edit)
+        self.right_layout.addStretch(1)
+
     def _create_opacity_effects(self) -> None:
         self.widgets_with_opacity_effect = [
             self.choose_deck_label,
             self.choose_deck_combo_box,
+            self.ai_decides_card_count_checkbox,
             self.add_tag_to_generated_cards_checkbox,
             self.enter_tag_name_label,
             self.tag_name_line_edit,
@@ -731,7 +750,7 @@ class GeneralSettingsTab(aqt.qt.QWidget):
 
     def _switch_other_widgets_opacity(self, checked: bool) -> None:
         widget_and_opacity_effect_tuple = zip(
-            self.widgets_with_opacity_effect[0:3], self.opacity_effects_list[0:3]
+            self.widgets_with_opacity_effect[0:4], self.opacity_effects_list[0:4]
         )
         opacity = 1.0 if checked else 0.5
 
@@ -744,7 +763,7 @@ class GeneralSettingsTab(aqt.qt.QWidget):
 
     def _switch_add_tag_widget_opacity(self, checked: bool) -> None:
         widget_and_opacity_effect_tuple = zip(
-            self.widgets_with_opacity_effect[3:], self.opacity_effects_list[3:]
+            self.widgets_with_opacity_effect[4:], self.opacity_effects_list[4:]
         )
         opacity = 1.0 if checked else 0.5
 

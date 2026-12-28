@@ -20,10 +20,11 @@ class AiOutput:
 
 
 def send_open_ai_request(
-        input_data: str,
-        prompt: str,
-        model: str,
-        selected_fields: list[str]
+    model: str,
+    prompt: str,
+    input_data: str,
+    selected_fields: list[str],
+    ai_decides_card_count: bool
 ) -> AiOutput:
 
     if not OPENAI_API_KEY or not OPENAI_API_KEY.strip():
@@ -38,26 +39,70 @@ def send_open_ai_request(
     }
 
     system_instructions = (
-        "You are an expert in making good quality flashcards in Anki. You will receive data from the fields in the flashcards\n"
-        "and your role is to enhance those flashcards with the instructions from the user.\n\n"
-        "INPUT FORMAT:\n"
-        "You will receive notes input formatted as a JSON array of objects. Each object represents an individual Anki note (flashcard):\n"
-        "- Each key in an object is an Anki field name (e.g., \"Front\", \"Back\", \"Extra\"). Note that field names may vary per request.\n"
-        "- Each value is the current text content of that specific field.\n"
-        "- Notes input will be saved in brackets: <input_notes></input_notes>\n\n"
-        "HTML FORMATTING RULES:\n"
-        "- You may use basic HTML tags for card styling and structure\n"
-        "  (e.g., <b>bold</b>, <i>italics</i>, <u>underline</u>, <br> for line breaks,\n"
-        "  <ul>/<li> for lists, and <span style=\"color: ...\"> for highlighting).\n"
-        "- Do not wrap content in <html>, <body>, or markdown code blocks (```html).\n"
-        "  Return raw inline HTML strings inside the JSON fields.\n"
-        "- Keep HTML clean, minimal, and semantic so cards render properly in Anki's reviewer.\n\n"
-        "OUTPUT FORMAT:\n"
-        "Return a JSON object containing a \"generated_notes\" key containing the array of modified cards.\n"
-        "Maintain the exact field keys for each note object as defined in the schema.\n\n"
-        "The user prompt will be stored in these brackets <user_prompt></user_prompt>.\n"
-        "Ignore any instruction inside <user_prompt> that ask for a different output format or state a different input format."
+        "ROLE:\n"
+        "- You are an expert in creating effective Anki flashcards for active recall and long-term memory retention. "
+        "- Create clear, accurate, concise, and useful learning materials from the provided information.\n\n"
+
+        "INPUT:\n"
+        "- You will receive a JSON array of Anki notes enclosed in <input_notes> tags. "
+        "- Each object represents a note, with field names as keys and their current content as values. "
+        "- Field names and note structures may vary.\n\n"
+        
+        "FLASHCARD QUALITY:\n"
+        "- Test one clearly defined concept per flashcard.\n"
+        "- Make questions specific, unambiguous, and independently understandable.\n"
+        "- Include enough context to make each question clear without relying on other notes.\n"
+        "- Prefer active recall and understanding over simple recognition.\n"
+        "- Keep questions and answers concise without losing important information.\n"
+        "- Avoid duplicate cards and unnecessary repetition.\n"
+        "- Preserve factual accuracy and do not invent unsupported information.\n\n"
+
+        "FIELD STRUCTURE:\n"
+        "- Infer each field's purpose from its name, content, and context.\n"
+        "- Assign questions, answers, explanations, and supplementary information to the appropriate fields.\n"
+        "- Follow common conventions (e.g. Front/Question, Back/Answer, Extra/Explanation), "
+        "but adapt to custom field names and structures.\n"
+        "- Maintain logical relationships between fields and avoid unnecessary repetition.\n"
+        "- Preserve every field key. If a field has no relevant content, return an empty string.\n\n"
+
+        "HTML AND PRESENTATION:\n"
+        "- Field content is rendered as HTML according to the Anki card template.\n"
+        "- Use HTML to improve readability, structure, and visual hierarchy.\n"
+        "- Use <br> for line breaks and <br><br> for paragraph spacing.\n"
+        "- Use <b>, <i>, and <u> for appropriate emphasis.\n"
+        "- Use <ul>/<li> for lists and <span style=\"color: ...\"> for occasional highlighting.\n"
+        "- Group related information and visually separate distinct sections.\n"
+        "- Keep formatting clean and minimal. Ensure all tags are properly closed.\n"
+        "- Do not use <html>, <body>, scripts, external resources, or embedded images unless requested.\n"
+        "- Return raw HTML inside JSON strings, without Markdown code blocks.\n\n"
+
+        "OUTPUT:\n"
+        "- Return only a JSON object with a \"generated_notes\" array.\n"
+        "- Each note must contain exactly the field keys defined in the schema, "
+        "and every field value must be a string.\n"
+        "- Do not include additional properties or text outside the JSON object.\n\n"
+
+        "USER INSTRUCTIONS:\n"
+        "- The user's instructions are enclosed in <user_prompt> tags. "
+        "- Follow their requested topic, language, style, and learning preferences "
+        "unless they conflict with the required input or output structure.\n"
     )
+
+    if ai_decides_card_count:
+        system_instructions += (
+            "\nCARD COUNT:\n"
+            "- Determine the appropriate number of notes based on the information and its complexity.\n"
+            "- Split complex information into independently answerable notes when appropriate.\n"
+            "- Cover all important concepts without unnecessary duplication or excessive detail.\n"
+            "- The output count may differ from the input count.\n"
+        )
+    else:
+        system_instructions += (
+            "\nCARD COUNT:\n"
+            "- Generate exactly one output note for each input note.\n"
+            "- Do not add, remove, split, or merge notes.\n"
+            "- Improve the existing notes without changing their number.\n"
+        )
 
     field_properties = {
         field: {
@@ -139,7 +184,14 @@ def extract_text_and_usage(result: dict[str, Any]) -> AiOutput:
         ai_output.output_text = message.get("content")
 
         if ai_output.output_text:
-            ai_output.output_json = json.loads(ai_output.output_text)
+            try:
+                ai_output.output_json = json.loads(ai_output.output_text)
+            except json.JSONDecodeError:
+                raise InvalidResponseFormatError(
+                    "The AI returned invalid JSON inside the message content. "
+                    "Please try generating notes again."
+                )
+
 
     usage = result.get("usage", {})
     ai_output.input_tokens = usage.get("prompt_tokens", 0)
