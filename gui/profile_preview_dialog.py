@@ -53,8 +53,25 @@ class ApplyProfileDialog(aqt.qt.QDialog):
             if note_card_type == self.profile_settings["selected_card_type"]:
                 selected_notes_with_correct_card_type.append(note)
 
+        note_type = mw.col.models.by_name(self.profile_settings["selected_card_type"])
+        raw_templates = note_type.get("tmpls", []) if note_type else []
+
+        template = {}
+        if raw_templates and self.profile_settings["send_card_template_to_ai"]:
+            first_template = raw_templates[0]
+            template["name"] = first_template["name"]
+            template["front"] = first_template["qfmt"]
+            template["back"] = first_template["afmt"]
+        if self.profile_settings["send_css_card_template_to_ai"]:
+            template["css"] = note_type.get("css", "")
+
         profile_service = ProfileService(browser=self.parent, profile_settings=self.profile_settings)
-        profile_service.apply_profile(parent=self, input_data=input_data, selected_notes=selected_notes_with_correct_card_type)
+        profile_service.apply_profile(
+            parent=self,
+            input_data=input_data,
+            selected_notes=selected_notes_with_correct_card_type,
+            template=template
+            )
         self.accept()
 
     def _open_edit_configuration(self):

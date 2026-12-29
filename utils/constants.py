@@ -11,6 +11,8 @@ DEFAULT_PROFILE_SETTINGS = {
     "selected_fields": [],
     "selected_fields_settings": {},
     "selected_model": None,
+    "send_card_template_to_ai": True,
+    "send_css_card_template_to_ai": False,
     "generate_as_new_cards": False,
     "deck_for_generated_cards": None,
     "add_tag_to_generated_cards": False,
