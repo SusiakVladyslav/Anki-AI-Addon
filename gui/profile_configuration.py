@@ -132,6 +132,8 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
                 "selected_fields": selected_fields,
                 "selected_fields_settings": copy.deepcopy(fields_tab.fields_settings.fields_settings_dict),
                 "selected_model": self.profile_creation_settings.ai_models_combo_box.currentText(),
+                "send_card_template_to_ai": general_tab.send_card_template_to_ai.isChecked(),
+                "send_css_card_template_to_ai": general_tab.send_css_card_template_to_ai.isChecked(),
                 "generate_as_new_cards": generate_as_new_cards,
                 "deck_for_generated_cards": general_tab.choose_deck_combo_box.currentText() if generate_as_new_cards else None,
                 "ai_decides_card_count": generate_as_new_cards and general_tab.ai_decides_card_count_checkbox.isChecked(),
@@ -160,6 +162,8 @@ class ProfileConfigurationDialog(aqt.qt.QDialog):
 
         self.profile_creation_settings.ai_models_combo_box.setCurrentText(profile_settings["selected_model"])
 
+        general_tab.send_card_template_to_ai.setChecked(profile_settings["send_card_template_to_ai"])
+        general_tab.send_css_card_template_to_ai.setChecked(profile_settings["send_css_card_template_to_ai"])
         general_tab.generate_as_new_cards_checkbox.setChecked(profile_settings["generate_as_new_cards"])
         general_tab.choose_deck_combo_box.setCurrentText(profile_settings["deck_for_generated_cards"])
 
@@ -672,6 +676,10 @@ class GeneralSettingsTab(aqt.qt.QWidget):
         self.left_layout = aqt.qt.QVBoxLayout()
         self.left_layout.setSpacing(0)
 
+        self.send_card_template_to_ai = aqt.qt.QCheckBox("Send card template to the AI")
+        self.send_card_template_to_ai.setChecked(True)
+        self.send_css_card_template_to_ai = aqt.qt.QCheckBox("Send CSS card template to the AI")
+
         self.generate_as_new_cards_checkbox = aqt.qt.QCheckBox("Create new notes from generated data")
 
         self.choose_deck_label = aqt.qt.QLabel("Save generated notes to deck:")
@@ -710,6 +718,11 @@ class GeneralSettingsTab(aqt.qt.QWidget):
         self._switch_add_tag_widget_opacity(self.add_tag_to_generated_cards_checkbox.isChecked())
 
     def _add_left_side_widgets(self):
+        self.left_layout.addWidget(self.send_card_template_to_ai)
+        self.left_layout.addSpacing(12)
+        self.left_layout.addWidget(self.send_css_card_template_to_ai)
+        self.left_layout.addSpacing(18)
+
         self.left_layout.addWidget(self.generate_as_new_cards_checkbox)
         self.left_layout.addSpacing(15)
         self.left_layout.addWidget(self.choose_deck_label)

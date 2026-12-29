@@ -24,7 +24,10 @@ def send_open_ai_request(
     prompt: str,
     input_data: str,
     selected_fields: list[str],
-    ai_decides_card_count: bool
+    send_card_template_to_ai: bool,
+    send_css_card_template_to_ai: bool,
+    template: dict[str, Any],
+    ai_decides_card_count: bool,
 ) -> AiOutput:
 
     if not OPENAI_API_KEY or not OPENAI_API_KEY.strip():
@@ -85,12 +88,33 @@ def send_open_ai_request(
         "USER INSTRUCTIONS:\n"
         "- The user's instructions are enclosed in <user_prompt> tags. "
         "- Follow their requested topic, language, style, and learning preferences "
-        "unless they conflict with the required input or output structure.\n"
+        "unless they conflict with the required input or output structure.\n\n"
     )
+
+    if send_card_template_to_ai or send_css_card_template_to_ai:
+        system_instructions += (
+            "TEMPLATE:\n"
+            "- You will receive card template information in <card_template> tags.\n"
+        )
+        if send_card_template_to_ai:
+            system_instructions += (
+                "- Use the front and back template fields to understand which fields appear on each side "
+                "and how they are displayed.\n"
+                "- Organize generated content according to this layout.\n"
+                "- Do not modify the template; only generate field content.\n"
+        )
+        if send_css_card_template_to_ai:
+            system_instructions += (
+                "- Reuse existing CSS classes from the template's \"css\" field when appropriate, "
+                "and avoid inline colors that conflict with dark mode.\n"
+            )
+
+        system_instructions += "\n"
+
 
     if ai_decides_card_count:
         system_instructions += (
-            "\nCARD COUNT:\n"
+            "CARD COUNT:\n"
             "- Determine the appropriate number of notes based on the information and its complexity.\n"
             "- Split complex information into independently answerable notes when appropriate.\n"
             "- Cover all important concepts without unnecessary duplication or excessive detail.\n"
@@ -98,7 +122,7 @@ def send_open_ai_request(
         )
     else:
         system_instructions += (
-            "\nCARD COUNT:\n"
+            "CARD COUNT:\n"
             "- Generate exactly one output note for each input note.\n"
             "- Do not add, remove, split, or merge notes.\n"
             "- Improve the existing notes without changing their number.\n"
@@ -112,13 +136,21 @@ def send_open_ai_request(
         for field in selected_fields
     }
 
+    template_block = (
+        f"\n<card_template>\n{json.dumps(template, ensure_ascii=False)}\n</card_template>\n"
+        if send_card_template_to_ai or send_css_card_template_to_ai
+        else ""
+    )
+
     formatted_input = (
         f"\n<user_prompt>\n{prompt.strip()}\n</user_prompt>\n"
+        f"{template_block}"
         f"\n<input_notes>\n{input_data.strip()}\n</input_notes>\n\n"
     )
 
     data = {
         "model": model,
+        "store": True,
         "messages": [
             {"role": "system", "content": system_instructions},
             {"role": "user", "content": formatted_input},

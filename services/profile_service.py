@@ -31,7 +31,7 @@ class ProfileService:
         self.add_tag_to_generated_cards: bool = self.profile_settings["add_tag_to_generated_cards"]
         self.tag_name_for_generated_cards: str | None = self.profile_settings["tag_name_for_generated_cards"]
 
-    def apply_profile(self, parent, input_data, selected_notes):
+    def apply_profile(self, parent, input_data, selected_notes, template: dict[str, Any]):
         input_data_json = json.dumps(input_data, indent=2)
 
         op = QueryOp(
@@ -41,7 +41,10 @@ class ProfileService:
                 prompt=self.prompt,
                 input_data=input_data_json,
                 selected_fields=self.selected_fields,
-                ai_decides_card_count=self.ai_decides_card_count
+                send_card_template_to_ai = self.profile_settings["send_card_template_to_ai"],
+                send_css_card_template_to_ai = self.profile_settings["send_css_card_template_to_ai"],
+                template=template,
+                ai_decides_card_count=self.ai_decides_card_count,
             ),
 
             success=lambda ai_output: self.show_preview_table(
